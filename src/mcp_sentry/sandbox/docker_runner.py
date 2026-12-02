@@ -1,11 +1,22 @@
 import asyncio
 import atexit
 from dataclasses import dataclass, field
+from typing import Protocol, cast
 
 import docker
 from docker.errors import APIError, ImageNotFound, NotFound
+from docker.models.containers import Container
 
-_ACTIVE_CONTAINERS: set[object] = set()
+
+class StdioSocket(Protocol):
+    """Minimal socket protocol for attached container stdio transport."""
+
+    def recv(self, bufsize: int, /) -> bytes: ...
+    def sendall(self, data: bytes, /) -> None: ...
+    def close(self) -> None: ...
+
+
+_ACTIVE_CONTAINERS: set[Container] = set()
 
 
 def _cleanup_lingering_containers() -> None:
@@ -27,9 +38,9 @@ class SandboxStartError(Exception):
 
 @dataclass
 class ContainerHandle:
-    container: object  # the Docker SDK's Container object
-    socket: object  # the attached stdio socket
-    watchdog: asyncio.Task = field(default=None, repr=False)
+    container: Container
+    socket: StdioSocket
+    watchdog: asyncio.Task[None] | None = field(default=None, repr=False)
 
 
 class DockerSandbox:
@@ -67,7 +78,7 @@ class DockerSandbox:
             params={"stdin": 1, "stdout": 1, "stream": 1},
         )
 
-        raw_socket = getattr(socket, "_sock", socket)
+        raw_socket = cast(StdioSocket, getattr(socket, "_sock", socket))
         handle = ContainerHandle(container=container, socket=raw_socket)
         handle.watchdog = asyncio.create_task(self._kill_after_timeout(handle, timeout=15))
         return handle

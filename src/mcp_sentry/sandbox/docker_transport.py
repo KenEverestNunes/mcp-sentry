@@ -1,22 +1,36 @@
 import asyncio
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from typing import cast
 
 import anyio
+from anyio.streams.memory import MemoryObjectReceiveStream, MemoryObjectSendStream
 from mcp import types
 from mcp.shared.message import SessionMessage
 
-from mcp_sentry.sandbox.docker_runner import ContainerHandle
+from mcp_sentry.sandbox.docker_runner import ContainerHandle, StdioSocket
 
 MAX_STDIO_BUFFER_BYTES = 32 * 1024 * 1024  # 32 MB safety ceiling against unchunked memory leaks
 
 
 @asynccontextmanager
-async def docker_socket_client(handle: ContainerHandle):
+async def docker_socket_client(
+    handle: ContainerHandle,
+) -> AsyncIterator[
+    tuple[
+        MemoryObjectReceiveStream[SessionMessage | Exception],
+        MemoryObjectSendStream[SessionMessage],
+    ]
+]:
+    read_stream_writer: MemoryObjectSendStream[SessionMessage | Exception]
+    read_stream: MemoryObjectReceiveStream[SessionMessage | Exception]
+    write_stream: MemoryObjectSendStream[SessionMessage]
+    write_stream_reader: MemoryObjectReceiveStream[SessionMessage]
     read_stream_writer, read_stream = anyio.create_memory_object_stream(0)
     write_stream, write_stream_reader = anyio.create_memory_object_stream(0)
-    sock = getattr(handle.socket, "_sock", handle.socket)
+    sock = cast(StdioSocket, getattr(handle.socket, "_sock", handle.socket))
 
-    def _recv_exact(sock, n: int) -> bytes:
+    def _recv_exact(sock: StdioSocket, n: int) -> bytes:
         data = b""
         while len(data) < n:
             chunk = sock.recv(n - len(data))

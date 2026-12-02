@@ -1,18 +1,20 @@
 import logging
+from collections.abc import Callable
+from typing import Any
 
 logger = logging.getLogger(__name__)
 MAX_FUZZ_STRING_LEN = 10_000
 
 
-def generate_edge_cases(schema: dict) -> list[dict]:
+def generate_edge_cases(schema: dict[str, Any]) -> list[dict[str, Any]]:
     properties = schema.get("properties", {})
 
-    baseline = {}
+    baseline: dict[str, Any] = {}
     for prop_name, prop_schema in properties.items():
         prop_type = prop_schema.get("type")
         baseline[prop_name] = DEFAULT_VALUES.get(prop_type)
 
-    results = []
+    results: list[dict[str, Any]] = []
     for prop_name, prop_schema in properties.items():
         prop_type = prop_schema.get("type")
         generator = TYPE_TO_GENERATOR.get(prop_type)
@@ -31,7 +33,7 @@ def generate_edge_cases(schema: dict) -> list[dict]:
     return results
 
 
-DEFAULT_VALUES = {
+DEFAULT_VALUES: dict[str, Any] = {
     "string": "default",
     "integer": 1,
     "boolean": False,
@@ -65,32 +67,32 @@ def _integer_edge_cases() -> list[int]:
     ]
 
 
-def _boolean_edge_cases() -> list[bool]:
+def _boolean_edge_cases() -> list[Any]:
     return [True, False, "true", "false", 1, 0, None]
 
 
-def _build_nested(depth: int):
+def _build_nested(depth: int) -> dict[str, Any] | str:
     if depth == 0:
         return "leaf"
     return {"nested": _build_nested(depth - 1)}
 
 
-def _object_edge_cases() -> list[dict]:
-    nested = "leaf"
-    for _ in range(10):
+def _object_edge_cases() -> list[dict[str, Any]]:
+    nested: dict[str, Any] = {"nested": "leaf"}
+    for _ in range(9):
         nested = {"nested": nested}
 
     return [{}, nested]
 
 
-def _array_edge_cases() -> list[list]:
+def _array_edge_cases() -> list[list[Any]]:
     return [
         [],
         [i for i in range(MAX_FUZZ_STRING_LEN)],
     ]
 
 
-TYPE_TO_GENERATOR = {
+TYPE_TO_GENERATOR: dict[str, Callable[[], list[Any]]] = {
     "string": _string_edge_cases,
     "integer": _integer_edge_cases,
     "boolean": _boolean_edge_cases,

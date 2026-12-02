@@ -1,5 +1,6 @@
 import asyncio
 import re
+from typing import Any
 
 from docker.errors import APIError, NotFound
 
@@ -19,7 +20,7 @@ class Observer:
     ) -> ObserverReport:
         peak_memory_mb = 0.0
         peak_cpu_percent = 0.0
-        exit_code = None
+        exit_code: int | None = None
         timed_out = True
         poll_interval = 0.5
         elapsed = 0.0
@@ -27,9 +28,10 @@ class Observer:
         try:
             while elapsed < timeout_s:
                 stats = await asyncio.to_thread(handle.container.stats, stream=False)
-                cpu_percent, memory_mb = self._parse_stats(stats)
-                peak_memory_mb = max(peak_memory_mb, memory_mb)
-                peak_cpu_percent = max(peak_cpu_percent, cpu_percent)
+                if isinstance(stats, dict):
+                    cpu_percent, memory_mb = self._parse_stats(stats)
+                    peak_memory_mb = max(peak_memory_mb, memory_mb)
+                    peak_cpu_percent = max(peak_cpu_percent, cpu_percent)
 
                 await asyncio.to_thread(handle.container.reload)
                 if handle.container.status != "running":
@@ -75,7 +77,7 @@ class Observer:
         )
 
     @staticmethod
-    def _parse_stats(stats: dict) -> tuple[float, float]:
+    def _parse_stats(stats: dict[str, Any]) -> tuple[float, float]:
         cpu_stats = stats.get("cpu_stats", {})
         precpu_stats = stats.get("precpu_stats", {})
 

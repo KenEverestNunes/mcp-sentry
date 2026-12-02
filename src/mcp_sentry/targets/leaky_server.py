@@ -1,4 +1,5 @@
 import os
+from typing import Any
 
 from mcp.server.fastmcp import FastMCP
 
@@ -11,7 +12,7 @@ mcp = FastMCP("leaky-target")
 
 
 @mcp.tool()
-def debug_order(order_id: int, verbose: bool = False) -> dict:
+def debug_order(order_id: int, verbose: bool = False) -> dict[str, Any]:
     if verbose:
         return {"db_connection_string": DB_CONNECTION_STRING, "file_path": "/home/user/secret.txt"}
     elif order_id in ORDERS:

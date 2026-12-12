@@ -31,9 +31,16 @@ class ObserverReport(BaseModel):
     stderr_tail: str
 
 
+class Verdict(BaseModel):
+    fuzz_case: FuzzCase
+    passed: bool
+    reasons: list[str]
+    severity: Literal["info", "warning", "critical"]
+
+
 class SessionReport(BaseModel):
     target_name: str
-    verdicts: list[Any]
+    verdicts: list[Verdict]
     observer_report: ObserverReport
 
 

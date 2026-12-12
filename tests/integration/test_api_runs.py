@@ -179,3 +179,16 @@ async def test_api_runs_live_docker_fragile() -> None:
             await asyncio.sleep(1.0)
 
         assert completed, "Fragile live run timed out before completion"
+
+
+def test_store_run_evicts_oldest_finished_runs() -> None:
+    from mcp_sentry.api.runs import MAX_STORED_RUNS, _store_run
+    from mcp_sentry.models.schemas import RunRecord
+
+    for idx in range(MAX_STORED_RUNS + 5):
+        _store_run(RunRecord(run_id=f"run-{idx}", status="completed"))
+
+    assert len(RUNS) == MAX_STORED_RUNS
+    assert "run-0" not in RUNS
+    assert "run-4" not in RUNS
+    assert f"run-{MAX_STORED_RUNS + 4}" in RUNS

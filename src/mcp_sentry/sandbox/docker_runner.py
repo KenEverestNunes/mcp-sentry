@@ -53,7 +53,7 @@ class DockerSandbox:
             self._client = docker.from_env()
         return self._client
 
-    async def start(self, image: str) -> ContainerHandle:
+    async def start(self, image: str, timeout_s: float = 15.0) -> ContainerHandle:
         try:
             container = await asyncio.to_thread(
                 self.client.containers.run,
@@ -63,6 +63,9 @@ class DockerSandbox:
                 tty=False,
                 mem_limit="256m",
                 nano_cpus=500_000_000,
+                pids_limit=64,
+                cap_drop=["ALL"],
+                security_opt=["no-new-privileges:true"],
                 network_disabled=True,
                 auto_remove=False,
                 labels={"managed-by": "mcp-sentry"},
@@ -80,7 +83,7 @@ class DockerSandbox:
 
         raw_socket = cast(StdioSocket, getattr(socket, "_sock", socket))
         handle = ContainerHandle(container=container, socket=raw_socket)
-        handle.watchdog = asyncio.create_task(self._kill_after_timeout(handle, timeout=15))
+        handle.watchdog = asyncio.create_task(self._kill_after_timeout(handle, timeout=timeout_s))
         return handle
 
     async def _kill_after_timeout(self, handle: ContainerHandle, timeout: float) -> None:

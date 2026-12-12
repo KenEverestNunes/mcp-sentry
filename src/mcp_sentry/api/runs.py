@@ -1,6 +1,7 @@
 import asyncio
 import logging
 import uuid
+from collections import OrderedDict
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
@@ -12,14 +13,28 @@ from mcp_sentry.session import SessionOrchestrator
 router = APIRouter(prefix="/runs", tags=["runs"])
 logger = logging.getLogger(__name__)
 
-RUNS: dict[str, RunRecord] = {}
+MAX_STORED_RUNS = 50
+RUNS: OrderedDict[str, RunRecord] = OrderedDict()
 _RUN_LOCK = asyncio.Lock()
 _BACKGROUND_TASKS: set[asyncio.Task[Any]] = set()
 
 
+def _store_run(record: RunRecord) -> None:
+    """Insert a run record and evict the oldest finished runs beyond MAX_STORED_RUNS."""
+    RUNS[record.run_id] = record
+    while len(RUNS) > MAX_STORED_RUNS:
+        oldest_finished = next(
+            (rid for rid, rec in RUNS.items() if rec.status in {"completed", "failed"}),
+            None,
+        )
+        if oldest_finished is None:
+            break
+        del RUNS[oldest_finished]
+
+
 async def _execute_run(run_id: str, target: str) -> None:
+    record = RUNS[run_id]
     try:
-        record = RUNS[run_id]
         record.status = "running"
         orchestrator = SessionOrchestrator()
         config = TARGET_CONFIGS[target]
@@ -27,6 +42,10 @@ async def _execute_run(run_id: str, target: str) -> None:
         report = await orchestrator.run(config=config, image=image)
         record.status = "completed"
         record.report = report
+    except asyncio.CancelledError:
+        record.status = "failed"
+        record.error = "Run was cancelled."
+        raise
     except Exception as exc:
         record.status = "failed"
         logger.exception("Run %s failed: %s", run_id, exc)
@@ -58,7 +77,7 @@ async def create_run(req: RunRequest) -> RunRecord:
 
     run_id = str(uuid.uuid4())
     record = RunRecord(run_id=run_id, status="pending")
-    RUNS[run_id] = record
+    _store_run(record)
 
     task = asyncio.create_task(_execute_run(run_id, req.target))
     _BACKGROUND_TASKS.add(task)

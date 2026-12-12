@@ -25,6 +25,9 @@ ENV PATH="/app/.venv/bin:$PATH"
 ENV PYTHONPATH="/app/src:/app"
 ENV PORT=8080
 
+RUN useradd --create-home --shell /bin/bash appuser && chown -R appuser:appuser /app
+USER appuser
+
 EXPOSE 8080
 
 CMD ["sh", "-c", "uvicorn mcp_sentry.api.app:app --host 0.0.0.0 --port ${PORT:-8080}"]

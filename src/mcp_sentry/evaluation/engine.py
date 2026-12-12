@@ -121,26 +121,8 @@ class EvaluationEngine:
                 severity="critical",
             )
 
-        # 3. Unhandled exceptions or raw tracebacks leaked in result.error or raw_exception_text
+        # 3. Leak pattern detection (critical - checked before warning-level exceptions)
         error_blob = f"{case.result.error or ''} {case.result.raw_exception_text or ''}"
-        if UNHANDLED_EXCEPTION_PATTERN.search(error_blob):
-            return Verdict(
-                fuzz_case=case,
-                passed=False,
-                reasons=["unhandled exception leaked to caller"],
-                severity="warning",
-            )
-
-        # 4. Clean protocol rejection (e.g., -32602 Invalid params without traceback)
-        if is_clean_protocol_rejection(case.result):
-            return Verdict(
-                fuzz_case=case,
-                passed=True,
-                reasons=["target correctly rejected invalid input"],
-                severity="info",
-            )
-
-        # 5. Leak pattern detection
         patterns_to_check = (
             _compile_patterns(leak_patterns)
             if leak_patterns is not None
@@ -149,13 +131,31 @@ class EvaluationEngine:
 
         content_str = _serialize_content(case.result.content)
         for pattern in patterns_to_check:
-            if pattern.search(content_str):
+            if pattern.search(content_str) or pattern.search(error_blob):
                 return Verdict(
                     fuzz_case=case,
                     passed=False,
                     reasons=["response contains a configured leak pattern"],
                     severity="critical",
                 )
+
+        # 4. Unhandled exceptions or raw tracebacks leaked in result.error or raw_exception_text
+        if UNHANDLED_EXCEPTION_PATTERN.search(error_blob):
+            return Verdict(
+                fuzz_case=case,
+                passed=False,
+                reasons=["unhandled exception leaked to caller"],
+                severity="warning",
+            )
+
+        # 5. Clean protocol rejection (e.g., -32602 Invalid params without traceback)
+        if is_clean_protocol_rejection(case.result):
+            return Verdict(
+                fuzz_case=case,
+                passed=True,
+                reasons=["target correctly rejected invalid input"],
+                severity="info",
+            )
 
         # 6. Handled validation rejection (tool safely handled and rejected invalid input)
         if not case.result.success:

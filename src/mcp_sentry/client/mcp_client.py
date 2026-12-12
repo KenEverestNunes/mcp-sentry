@@ -12,15 +12,51 @@ from mcp_sentry.models.schemas import ToolCallResult, ToolSchema
 from mcp_sentry.sandbox.docker_runner import ContainerHandle
 from mcp_sentry.sandbox.docker_transport import docker_socket_client
 
+DEFAULT_CALL_TIMEOUT_S = 10.0
+
+SAFE_SUBPROCESS_ENV_KEYS = (
+    "PATH",
+    "PATHEXT",
+    "SYSTEMROOT",
+    "SYSTEMDRIVE",
+    "COMSPEC",
+    "TEMP",
+    "TMP",
+    "HOME",
+    "USERPROFILE",
+    "HOMEDRIVE",
+    "HOMEPATH",
+    "LOCALAPPDATA",
+    "APPDATA",
+    "VIRTUAL_ENV",
+    "UV_CACHE_DIR",
+    "UV_PYTHON_INSTALL_DIR",
+)
+
+
+def _build_safe_env(extra_env: dict[str, str] | None = None) -> dict[str, str]:
+    """Return a minimal allowlisted subprocess environment without leaking host secrets."""
+    safe_env = {key: os.environ[key] for key in SAFE_SUBPROCESS_ENV_KEYS if key in os.environ}
+    if extra_env is not None:
+        safe_env.update(extra_env)
+    safe_env["PYTHONUNBUFFERED"] = "1"
+    return safe_env
+
 
 class MCPConnectionError(RuntimeError):
     """Raised when an MCP server cannot be started or initialized."""
 
 
 class MCPClient:
-    def __init__(self, command: str | None = None, args: list[str] | None = None) -> None:
+    def __init__(
+        self,
+        command: str | None = None,
+        args: list[str] | None = None,
+        call_timeout_s: float = DEFAULT_CALL_TIMEOUT_S,
+    ) -> None:
         self._command = command
         self._args = args
+        self._call_timeout_s = call_timeout_s
         self._stack = AsyncExitStack()
         self.session: ClientSession | None = None
         self._initialized = False
@@ -59,10 +95,7 @@ class MCPClient:
         self._args = args
         self._stack = AsyncExitStack()
 
-        merged_env = dict(os.environ)
-        if env is not None:
-            merged_env.update(env)
-        merged_env["PYTHONUNBUFFERED"] = "1"
+        merged_env = _build_safe_env(env)
 
         server_params = StdioServerParameters(
             command=command,
@@ -110,27 +143,45 @@ class MCPClient:
             for tool in result.tools
         ]
 
-    async def call_tool(self, name: str, arguments: dict[str, Any]) -> ToolCallResult:
+    async def call_tool(
+        self,
+        name: str,
+        arguments: dict[str, Any],
+        timeout_s: float | None = None,
+    ) -> ToolCallResult:
         if self.session is None:
             raise MCPConnectionError("Connect to an MCP server before calling tools.")
+
+        effective_timeout = self._call_timeout_s if timeout_s is None else timeout_s
 
         try:
             if not self._initialized:
                 await asyncio.wait_for(self.session.initialize(), timeout=5)
                 self._initialized = True
-            try:
-                result = await self.session.call_tool(name, arguments)
-            except McpError as exc:
-                return ToolCallResult(
-                    success=False,
-                    content=None,
-                    error=str(exc),
-                    raw_exception_text=str(exc),
-                )
-            # result obtained successfully from call_tool
         except TimeoutError as exc:
             await self.close()
             raise MCPConnectionError("Timed out while initializing the MCP server.") from exc
+        except Exception as exc:
+            await self.close()
+            raise MCPConnectionError("The MCP server exited during tool execution.") from exc
+
+        try:
+            result = await asyncio.wait_for(
+                self.session.call_tool(name, arguments),
+                timeout=effective_timeout,
+            )
+        except McpError as exc:
+            return ToolCallResult(
+                success=False,
+                content=None,
+                error=str(exc),
+                raw_exception_text=str(exc),
+            )
+        except TimeoutError as exc:
+            await self.close()
+            raise MCPConnectionError(
+                f"Timed out calling tool '{name}' after {effective_timeout:g}s."
+            ) from exc
         except Exception as exc:
             await self.close()
             raise MCPConnectionError("The MCP server exited during tool execution.") from exc

@@ -311,3 +311,72 @@ def test_table_driven_verdicts(
     assert verdict.passed == expected_passed
     assert verdict.severity == expected_severity
     assert expected_reason in verdict.reasons
+
+
+def test_leak_pattern_takes_priority_over_unhandled_exception(
+    default_observer_clean: ObserverReport,
+) -> None:
+    engine = EvaluationEngine(leak_patterns=[r"AKIA[0-9A-Z]{16}"])
+    case = FuzzCase(
+        tool_name="leaky_error_tool",
+        arguments={},
+        result=ToolCallResult(
+            success=False,
+            content=None,
+            error="KeyError: failed while reading AKIA1234567890ABCDEF",
+            raw_exception_text=(
+                "Traceback (most recent call last):\nKeyError: 'AKIA1234567890ABCDEF'"
+            ),
+        ),
+    )
+
+    verdict = engine.evaluate(case, default_observer_clean)
+    assert verdict.passed is False
+    assert verdict.severity == "critical"
+    assert "response contains a configured leak pattern" in verdict.reasons
+
+
+def test_session_orchestrator_does_not_blame_earlier_passing_cases_for_crash() -> None:
+    from mcp_sentry.config.target_configs import TARGET_CONFIGS
+    from mcp_sentry.session import SessionOrchestrator
+
+    orchestrator = SessionOrchestrator()
+    passing_case = FuzzCase(
+        tool_name="get_order",
+        arguments={"order_id": 1},
+        result=ToolCallResult(
+            success=True,
+            content={"order_id": 1},
+            error=None,
+            raw_exception_text=None,
+        ),
+    )
+    crash_case = FuzzCase(
+        tool_name="parse_order_note",
+        arguments={"note": "bad"},
+        result=ToolCallResult(
+            success=False,
+            content=None,
+            error="Target connection closed during call_tool: BrokenPipeError",
+            raw_exception_text="BrokenPipeError",
+        ),
+    )
+    crashed_observer = ObserverReport(
+        crashed=True,
+        exit_code=137,
+        timed_out=False,
+        peak_memory_mb=40.0,
+        peak_cpu_percent=10.0,
+        stderr_tail="killed",
+    )
+
+    verdicts = orchestrator._evaluate_cases(
+        [passing_case, crash_case],
+        crashed_observer,
+        TARGET_CONFIGS["fragile"],
+    )
+    assert verdicts[0].passed is True
+    assert verdicts[0].severity == "info"
+    assert verdicts[1].passed is False
+    assert verdicts[1].severity == "critical"
+    assert "target crashed on input" in verdicts[1].reasons

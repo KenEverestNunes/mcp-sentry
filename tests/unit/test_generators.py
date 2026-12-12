@@ -102,3 +102,20 @@ def test_generate_edge_cases_skips_properties_without_supported_types(caplog) ->
     assert all(case["unsupported_type"] is None for case in cases)
     assert "Skipping property 'missing_type'" in caplog.text
     assert "Skipping property 'unsupported_type'" in caplog.text
+
+
+def test_generate_edge_cases_unwraps_anyof_optional_types() -> None:
+    schema = {
+        "properties": {
+            "status": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+            "order_id": {"type": ["integer", "null"]},
+        }
+    }
+
+    cases = generate_edge_cases(schema)
+
+    assert len(cases) == len(_string_edge_cases()) + len(_integer_edge_cases())
+    status_values = {case["status"] for case in cases}
+    assert "" in status_values
+    assert "\x00" in status_values
+    assert DEFAULT_VALUES["string"] in status_values

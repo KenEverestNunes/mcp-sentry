@@ -6,18 +6,38 @@ logger = logging.getLogger(__name__)
 MAX_FUZZ_STRING_LEN = 10_000
 
 
+def resolve_schema_type(prop_schema: dict[str, Any]) -> str | None:
+    """Resolve JSON Schema type, unwrapping type lists and anyOf/oneOf nullable unions."""
+    raw_type = prop_schema.get("type")
+    if isinstance(raw_type, str):
+        return raw_type
+    if isinstance(raw_type, list):
+        for entry in raw_type:
+            if isinstance(entry, str) and entry != "null":
+                return entry
+    for union_key in ("anyOf", "oneOf"):
+        branches = prop_schema.get(union_key)
+        if isinstance(branches, list):
+            for branch in branches:
+                if isinstance(branch, dict):
+                    branch_type = resolve_schema_type(branch)
+                    if branch_type and branch_type != "null":
+                        return branch_type
+    return None
+
+
 def generate_edge_cases(schema: dict[str, Any]) -> list[dict[str, Any]]:
     properties = schema.get("properties", {})
 
     baseline: dict[str, Any] = {}
     for prop_name, prop_schema in properties.items():
-        prop_type = prop_schema.get("type")
-        baseline[prop_name] = DEFAULT_VALUES.get(prop_type)
+        prop_type = resolve_schema_type(prop_schema)
+        baseline[prop_name] = DEFAULT_VALUES.get(prop_type) if prop_type else None
 
     results: list[dict[str, Any]] = []
     for prop_name, prop_schema in properties.items():
-        prop_type = prop_schema.get("type")
-        generator = TYPE_TO_GENERATOR.get(prop_type)
+        prop_type = resolve_schema_type(prop_schema)
+        generator = TYPE_TO_GENERATOR.get(prop_type) if prop_type else None
 
         if generator is None:
             logger.warning(

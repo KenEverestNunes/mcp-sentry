@@ -107,3 +107,34 @@ async def test_discovery_times_out_on_frozen_server(monkeypatch: pytest.MonkeyPa
     err_msg = "Timed out while initializing or discovering tools"
     with pytest.raises(MCPConnectionError, match=err_msg):
         await client.discover_tools()
+
+
+def test_build_safe_env_strips_host_secrets(monkeypatch: pytest.MonkeyPatch) -> None:
+    from mcp_sentry.client.mcp_client import _build_safe_env
+
+    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "super-secret-value")
+    monkeypatch.setenv("GOOGLE_APPLICATION_CREDENTIALS", "/tmp/sa.json")
+    env = _build_safe_env({"PYTHONPATH": "/app/src"})
+
+    assert "AWS_SECRET_ACCESS_KEY" not in env
+    assert "GOOGLE_APPLICATION_CREDENTIALS" not in env
+    assert env["PYTHONPATH"] == "/app/src"
+    assert env["PYTHONUNBUFFERED"] == "1"
+
+
+@pytest.mark.anyio
+async def test_call_tool_times_out_on_hanging_tool() -> None:
+    import asyncio
+
+    client = MCPClient(call_timeout_s=0.05)
+    client._initialized = True
+
+    class HangingToolSession:
+        async def call_tool(self, name: str, arguments: dict):
+            await asyncio.sleep(5)
+
+    client.session = HangingToolSession()
+
+    with pytest.raises(MCPConnectionError, match="Timed out calling tool 'slow_tool'"):
+        await client.call_tool("slow_tool", {})
+    assert client.session is None

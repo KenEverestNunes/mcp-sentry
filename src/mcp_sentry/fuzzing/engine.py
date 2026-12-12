@@ -1,4 +1,4 @@
-from mcp_sentry.fuzzing.generators import DEFAULT_VALUES
+from mcp_sentry.fuzzing.generators import DEFAULT_VALUES, resolve_schema_type
 from mcp_sentry.fuzzing.payloads import MALICIOUS_PAYLOADS
 
 from ..client import MCPClient, MCPConnectionError
@@ -18,11 +18,11 @@ class FuzzEngine:
 
             baseline = {}
             for prop_name, prop_schema in properties.items():
-                prop_type = prop_schema.get("type")
-                baseline[prop_name] = DEFAULT_VALUES.get(prop_type)
+                prop_type = resolve_schema_type(prop_schema)
+                baseline[prop_name] = DEFAULT_VALUES.get(prop_type) if prop_type else None
 
             for prop_name, prop_schema in properties.items():
-                if prop_schema.get("type") == "string":
+                if resolve_schema_type(prop_schema) == "string":
                     for category, payloads in MALICIOUS_PAYLOADS.items():
                         for payload in payloads:
                             case = baseline.copy()

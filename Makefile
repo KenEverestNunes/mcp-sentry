@@ -15,7 +15,7 @@ test-cov:
 	uv run pytest --cov=src/mcp_sentry --cov-report=term-missing --cov-report=html
 
 run:
-	uv run uvicorn mcp_sentry.api.main:app --reload
+	uv run uvicorn mcp_sentry.api.app:app --reload
 
 inspect:
 	npx @modelcontextprotocol/inspector uv run python -m mcp_sentry.targets.$(TARGET)_server

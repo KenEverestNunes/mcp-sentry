@@ -119,3 +119,18 @@ def test_generate_edge_cases_unwraps_anyof_optional_types() -> None:
     assert "" in status_values
     assert "\x00" in status_values
     assert DEFAULT_VALUES["string"] in status_values
+
+
+def test_generate_edge_cases_applies_default_overrides() -> None:
+    schema = {
+        "properties": {
+            "path": {"type": "string"},
+            "head": {"type": "integer"},
+        }
+    }
+
+    cases = generate_edge_cases(schema, default_overrides={"path": "/data/readme.txt"})
+    head_cases = [case for case in cases if case["head"] != DEFAULT_VALUES["integer"]]
+
+    assert len(head_cases) > 0
+    assert all(case["path"] == "/data/readme.txt" for case in head_cases)

@@ -22,3 +22,11 @@ services:
     image: mcp-sentry/leaky:local
     stdin_open: true
     tty: true
+
+  filesystem:
+    build:
+      context: .
+      dockerfile: docker/targets/Dockerfile.filesystem
+    image: mcp-sentry/filesystem:local
+    stdin_open: true
+    tty: true

@@ -1,8 +1,9 @@
 # mcp-sentry
 
+[![CI](https://github.com/KenEverestNunes/mcp-sentry/actions/workflows/ci.yml/badge.svg)](https://github.com/KenEverestNunes/mcp-sentry/actions/workflows/ci.yml)
 [![Python 3.12+](https://img.shields.io/badge/python-3.12+-blue.svg)](https://www.python.org/downloads/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
-[![Tests: 57 Passed](https://img.shields.io/badge/tests-57%20passed-brightgreen.svg)](tests/)
+[![Tests: 65 Passed](https://img.shields.io/badge/tests-65%20passed-brightgreen.svg)](tests/)
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-Google%20Cloud%20Run-success?style=flat&logo=googlecloud)](https://mcp-sentry-122120455814.us-central1.run.app)
 
 An automated dynamic fuzzer, sandbox observer, and web dashboard for Model Context Protocol (MCP) servers.

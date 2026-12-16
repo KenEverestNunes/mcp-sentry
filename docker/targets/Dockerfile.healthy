@@ -8,8 +8,7 @@ WORKDIR /app
 
 COPY pyproject.toml uv.lock /app/
 
-RUN --mount=type=cache,target=/root/.cache/uv \
-    uv sync --frozen --no-install-project --no-dev
+RUN uv sync --frozen --no-install-project --no-dev
 
 COPY src/mcp_sentry/__init__.py ./mcp_sentry/__init__.py
 COPY src/mcp_sentry/targets/__init__.py ./mcp_sentry/targets/__init__.py
@@ -17,5 +16,8 @@ COPY src/mcp_sentry/targets/_fixtures.py ./mcp_sentry/targets/_fixtures.py
 COPY src/mcp_sentry/targets/healthy_server.py ./mcp_sentry/targets/healthy_server.py
 
 ENV PATH="/app/.venv/bin:$PATH"
+
+RUN useradd --create-home --shell /bin/bash appuser && chown -R appuser:appuser /app
+USER appuser
 
 ENTRYPOINT ["python", "-m", "mcp_sentry.targets.healthy_server"]

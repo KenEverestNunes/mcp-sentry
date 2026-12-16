@@ -13,13 +13,19 @@ class FuzzEngine:
         tools = await client.discover_tools()
 
         for tool in tools:
-            cases = generate_edge_cases(tool.input_schema)
+            cases = generate_edge_cases(
+                tool.input_schema,
+                default_overrides=config.default_overrides,
+            )
             properties = tool.input_schema.get("properties", {})
 
             baseline = {}
             for prop_name, prop_schema in properties.items():
-                prop_type = resolve_schema_type(prop_schema)
-                baseline[prop_name] = DEFAULT_VALUES.get(prop_type) if prop_type else None
+                if config.default_overrides and prop_name in config.default_overrides:
+                    baseline[prop_name] = config.default_overrides[prop_name]
+                else:
+                    prop_type = resolve_schema_type(prop_schema)
+                    baseline[prop_name] = DEFAULT_VALUES.get(prop_type) if prop_type else None
 
             for prop_name, prop_schema in properties.items():
                 if resolve_schema_type(prop_schema) == "string":

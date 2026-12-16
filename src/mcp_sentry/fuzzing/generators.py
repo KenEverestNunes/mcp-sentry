@@ -26,13 +26,19 @@ def resolve_schema_type(prop_schema: dict[str, Any]) -> str | None:
     return None
 
 
-def generate_edge_cases(schema: dict[str, Any]) -> list[dict[str, Any]]:
+def generate_edge_cases(
+    schema: dict[str, Any],
+    default_overrides: dict[str, Any] | None = None,
+) -> list[dict[str, Any]]:
     properties = schema.get("properties", {})
 
     baseline: dict[str, Any] = {}
     for prop_name, prop_schema in properties.items():
-        prop_type = resolve_schema_type(prop_schema)
-        baseline[prop_name] = DEFAULT_VALUES.get(prop_type) if prop_type else None
+        if default_overrides and prop_name in default_overrides:
+            baseline[prop_name] = default_overrides[prop_name]
+        else:
+            prop_type = resolve_schema_type(prop_schema)
+            baseline[prop_name] = DEFAULT_VALUES.get(prop_type) if prop_type else None
 
     results: list[dict[str, Any]] = []
     for prop_name, prop_schema in properties.items():

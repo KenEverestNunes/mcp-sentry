@@ -1,4 +1,5 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from typing import Any
 
 
 @dataclass
@@ -7,6 +8,7 @@ class TargetConfig:
     command: str
     args: list[str]
     leak_patterns: list[str]
+    default_overrides: dict[str, Any] = field(default_factory=dict)
 
 
 TARGET_CONFIGS = {
@@ -31,5 +33,17 @@ TARGET_CONFIGS = {
             r"/home/\w+",
             r"AKIA[0-9A-Z]{16}",
         ],
+    ),
+    "filesystem": TargetConfig(
+        name="filesystem",
+        command="mcp-server-filesystem",
+        args=["/data"],
+        leak_patterns=[],
+        default_overrides={
+            "path": "/data/readme.txt",
+            "source": "/data/readme.txt",
+            "destination": "/data/copy_target.txt",
+            "paths": ["/data/readme.txt"],
+        },
     ),
 }

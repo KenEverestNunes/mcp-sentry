@@ -1,6 +1,7 @@
 import asyncio
 import os
 import sys
+from collections.abc import Awaitable, Callable
 from pathlib import Path
 
 from mcp_sentry.client import MCPClient
@@ -94,6 +95,7 @@ class SessionOrchestrator:
         config: TargetConfig,
         image: str,
         timeout_s: float = 60.0,
+        on_case: Callable[[FuzzCase], Awaitable[None]] | None = None,
     ) -> SessionReport:
         if not is_docker_available():
             client = MCPClient()
@@ -104,7 +106,7 @@ class SessionOrchestrator:
                 command, args, extra_env = _resolve_subprocess_target(config)
                 await client.connect(command, args, env=extra_env)
                 fuzz_cases = await asyncio.wait_for(
-                    self.fuzzer.run(client, config),
+                    self.fuzzer.run(client, config, on_case=on_case),
                     timeout=timeout_s,
                 )
             except TimeoutError:
@@ -142,7 +144,7 @@ class SessionOrchestrator:
 
         try:
             await client.connect_to_container(handle)
-            fuzz_cases = await self.fuzzer.run(client, config)
+            fuzz_cases = await self.fuzzer.run(client, config, on_case=on_case)
             stop_event.set()
             observer_report = await observer_task
 

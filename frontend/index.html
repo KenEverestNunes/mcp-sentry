@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>MCP-Sentry Dashboard</title>
+  <link rel="icon" href="data:,">
   <style>
     :root {
       --bg-primary: #f8fafc;
@@ -157,10 +158,10 @@
 
     .stats-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-      gap: 1rem;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 0.85rem;
       margin-top: 1rem;
-      margin-bottom: 1.5rem;
+      margin-bottom: 1.25rem;
     }
 
     .stat-chip {
@@ -435,6 +436,88 @@
     }
     .alert-error { background: #fee2e2; border: 1px solid #fca5a5; color: #991b1b; }
     .alert-info { background: #eff6ff; border: 1px solid #bfdbfe; color: #1e40af; }
+
+    .provenance-row {
+      margin-top: 0.75rem;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+      font-size: 0.84rem;
+      color: var(--text-muted);
+    }
+
+    .badge-provenance {
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 0.18rem 0.55rem;
+      border-radius: 9999px;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+    .badge-fixture {
+      background: #eef2ff;
+      color: #3730a3;
+      border: 1px solid #c7d2fe;
+    }
+    .badge-reference {
+      background: #ecfdf5;
+      color: #065f46;
+      border: 1px solid #a7f3d0;
+    }
+
+    .summary-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      padding: 0.85rem 1rem;
+      background: #f8fafc;
+      border: 1px solid var(--border-color);
+      border-radius: 6px;
+      margin-bottom: 1rem;
+    }
+
+    .summary-pills {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+    }
+
+    .filter-pill {
+      padding: 0.3rem 0.7rem;
+      border-radius: 9999px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      border: 1px solid var(--border-color);
+      background: #ffffff;
+      color: #334155;
+      cursor: pointer;
+    }
+    .filter-pill:hover:not(:disabled) {
+      background: #f1f5f9;
+    }
+    .filter-pill.active {
+      outline: 2px solid var(--accent);
+      outline-offset: 1px;
+    }
+    .filter-pill-crit { background: var(--danger-bg); color: var(--danger-text); border-color: #fecaca; }
+    .filter-pill-warn { background: var(--warning-bg); color: var(--warning-text); border-color: #fde68a; }
+    .filter-pill-info { background: #eff6ff; color: #1e40af; border-color: #bfdbfe; }
+
+    .live-stream-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 0.5rem;
+    }
+    .live-stream-header h3 {
+      font-size: 0.92rem;
+      font-weight: 600;
+      color: #475569;
+    }
   </style>
 </head>
 <body>
@@ -454,23 +537,43 @@
       <h2 class="card-title">Target Server</h2>
       <div class="form-group">
         <label for="targetSelect">Select Target:</label>
-        <select id="targetSelect">
+        <select id="targetSelect" onchange="updateTargetProvenanceNote()">
           <option value="" disabled selected>Loading targets...</option>
         </select>
         <button id="runBtn" onclick="startRun()">Run Fuzzing Session</button>
+      </div>
+      <div id="targetProvenanceRow" class="provenance-row" style="display:none;">
+        <span id="targetProvenanceBadge" class="badge-provenance"></span>
+        <span id="targetProvenanceDesc"></span>
       </div>
       <div id="statusAlert" style="display:none;" class="alert"></div>
     </div>
 
     <!-- Active / Last Run Summary Card -->
     <div id="resultsCard" class="card" style="display:none;">
-      <h2 class="card-title" id="resultsTitle">Session Verdicts & Observability</h2>
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem; margin-bottom:1rem;">
+        <h2 class="card-title" id="resultsTitle" style="margin-bottom:0;">Session Verdicts & Observability</h2>
+        <span id="resultsProvenanceBadge" class="badge-provenance" style="display:none;"></span>
+      </div>
+
+      <!-- Live SSE Log -->
+      <div id="liveStreamSection" style="display:none; margin-bottom:1.25rem;">
+        <div class="live-stream-header">
+          <h3>Live Fuzz Stream</h3>
+          <span id="streamCountBadge" class="badge-status status-idle">0 cases</span>
+        </div>
+        <pre class="terminal" id="liveLog"></pre>
+      </div>
       
       <!-- Metrics Chips -->
       <div id="statsSection" class="stats-grid" style="display:none;">
         <div class="stat-chip">
           <div class="stat-label">Target</div>
           <div class="stat-val" id="statTarget">—</div>
+        </div>
+        <div class="stat-chip">
+          <div class="stat-label">Total Cases</div>
+          <div class="stat-val" id="statTotalCases">—</div>
         </div>
         <div class="stat-chip">
           <div class="stat-label">Container State</div>
@@ -484,6 +587,12 @@
           <div class="stat-label">Peak CPU</div>
           <div class="stat-val" id="statCpu">—</div>
         </div>
+      </div>
+
+      <!-- Severity Summary Bar -->
+      <div id="severitySummaryBar" class="summary-bar" style="display:none;">
+        <div style="font-size:0.86rem; font-weight:600; color:#334155;" id="summaryHeadline"></div>
+        <div class="summary-pills" id="severityFilterPills"></div>
       </div>
 
       <!-- Verdicts Table -->
@@ -530,23 +639,79 @@
   </div>
 
   <script>
-    let pollInterval = null;
+    let currentEventSource = null;
     let currentRunId = null;
+    let streamedCaseCount = 0;
+    let targetMetaByName = {};
+    let currentReport = null;
+    let activeSeverityFilter = 'all';
+
+    function formatProvenanceBadge(provenance) {
+      return provenance === 'reference'
+        ? 'Unmodified Third-Party Reference Server'
+        : 'Intentionally Vulnerable Test Fixture';
+    }
+
+    function applyProvenanceBadge(el, targetName) {
+      const meta = targetMetaByName[targetName];
+      if (!meta) {
+        el.style.display = 'none';
+        return;
+      }
+      el.style.display = 'inline-block';
+      const isRef = meta.provenance === 'reference';
+      el.className = 'badge-provenance ' + (isRef ? 'badge-reference' : 'badge-fixture');
+      el.textContent = isRef ? 'Third-Party Reference Server' : 'Test Fixture';
+    }
+
+    function updateTargetProvenanceNote() {
+      const select = document.getElementById('targetSelect');
+      const row = document.getElementById('targetProvenanceRow');
+      const badge = document.getElementById('targetProvenanceBadge');
+      const desc = document.getElementById('targetProvenanceDesc');
+      const meta = targetMetaByName[select.value];
+      if (!meta) {
+        row.style.display = 'none';
+        return;
+      }
+      applyProvenanceBadge(badge, meta.name);
+      desc.textContent = meta.description || formatProvenanceBadge(meta.provenance);
+      row.style.display = 'flex';
+    }
 
     async function loadTargets() {
       const select = document.getElementById('targetSelect');
       const runBtn = document.getElementById('runBtn');
       try {
-        const res = await fetch('/targets');
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const targets = await res.json();
+        let targets = [];
+        const detailRes = await fetch('/targets/details');
+        if (detailRes.ok) {
+          targets = await detailRes.json();
+        } else {
+          const fallbackRes = await fetch('/targets');
+          if (!fallbackRes.ok) throw new Error(`HTTP ${fallbackRes.status}`);
+          const names = await fallbackRes.json();
+          targets = names.map(name => ({
+            name,
+            provenance: name === 'filesystem' ? 'reference' : 'fixture',
+            description: ''
+          }));
+        }
+
+        targetMetaByName = {};
         select.innerHTML = '';
         targets.forEach(t => {
+          targetMetaByName[t.name] = t;
           const opt = document.createElement('option');
-          opt.value = t;
-          opt.textContent = t.charAt(0).toUpperCase() + t.slice(1);
+          opt.value = t.name;
+          const title = t.name.charAt(0).toUpperCase() + t.name.slice(1);
+          const tag = t.provenance === 'reference'
+            ? 'Unmodified Reference Server'
+            : 'Test Fixture';
+          opt.textContent = `${title} (${tag})`;
           select.appendChild(opt);
         });
+        updateTargetProvenanceNote();
         runBtn.disabled = targets.length === 0;
       } catch (err) {
         select.innerHTML = '<option disabled>Failed to load targets</option>';
@@ -574,8 +739,60 @@
       badge.innerHTML = showSpinner ? `<div class="spinner"></div> ${text}` : text;
     }
 
+    function closeActiveStream() {
+      if (currentEventSource) {
+        currentEventSource.close();
+        currentEventSource = null;
+      }
+    }
+
+    function appendLiveLogCase(fuzzCase) {
+      streamedCaseCount += 1;
+      const log = document.getElementById('liveLog');
+      const countBadge = document.getElementById('streamCountBadge');
+      const ok = fuzzCase.result && fuzzCase.result.success;
+      const statusLabel = ok ? 'PASS' : 'FAIL';
+      let rawArgs = JSON.stringify(fuzzCase.arguments || {});
+      if (rawArgs.length > 90) {
+        rawArgs = rawArgs.slice(0, 87) + '...';
+      }
+      const line = `[#${streamedCaseCount}] ${statusLabel}  ${fuzzCase.tool_name}  ${rawArgs}\n`;
+      log.textContent += line;
+      log.scrollTop = log.scrollHeight;
+      countBadge.textContent = `${streamedCaseCount} ${streamedCaseCount === 1 ? 'case' : 'cases'}`;
+    }
+
+    function connectEventStream(runId, targetLabel) {
+      closeActiveStream();
+      const es = new EventSource(`/runs/${encodeURIComponent(runId)}/stream`);
+      currentEventSource = es;
+
+      es.onmessage = async (event) => {
+        let msg;
+        try {
+          msg = JSON.parse(event.data);
+        } catch (e) {
+          return;
+        }
+
+        if (msg.type === 'case' && msg.case) {
+          appendLiveLogCase(msg.case);
+          setStatus(`Fuzzing ${targetLabel}... (${streamedCaseCount} cases)`, 'status-running', true);
+        } else if (msg.type === 'done') {
+          closeActiveStream();
+          await finalizeRun(runId);
+        }
+      };
+
+      es.onerror = async () => {
+        closeActiveStream();
+        await finalizeRun(runId);
+      };
+    }
+
     async function startRun() {
       clearAlert();
+      closeActiveStream();
       const select = document.getElementById('targetSelect');
       const runBtn = document.getElementById('runBtn');
       const target = select.value;
@@ -583,11 +800,19 @@
 
       runBtn.disabled = true;
       select.disabled = true;
+      streamedCaseCount = 0;
+      currentReport = null;
+      activeSeverityFilter = 'all';
       setStatus(`Starting session for ${target}...`, 'status-running', true);
 
       // Reset results display
       document.getElementById('resultsCard').style.display = 'block';
+      applyProvenanceBadge(document.getElementById('resultsProvenanceBadge'), target);
+      document.getElementById('liveStreamSection').style.display = 'block';
+      document.getElementById('liveLog').textContent = '';
+      document.getElementById('streamCountBadge').textContent = '0 cases';
       document.getElementById('statsSection').style.display = 'none';
+      document.getElementById('severitySummaryBar').style.display = 'none';
       document.getElementById('verdictsSection').style.display = 'none';
       document.getElementById('stderrSection').style.display = 'none';
       document.getElementById('resultsTitle').textContent = `Running Fuzzing Session on '${target}'...`;
@@ -609,11 +834,10 @@
 
         const data = await res.json();
         currentRunId = data.run_id;
-        setStatus(`Fuzzing ${target} in container...`, 'status-running', true);
-        
-        pollInterval = setInterval(pollRunStatus, 1500);
+        setStatus(`Fuzzing ${target} in sandbox...`, 'status-running', true);
+        connectEventStream(currentRunId, target);
       } catch (err) {
-        clearInterval(pollInterval);
+        closeActiveStream();
         runBtn.disabled = false;
         select.disabled = false;
         setStatus('Ready', 'status-idle');
@@ -622,19 +846,13 @@
       }
     }
 
-    async function pollRunStatus() {
-      if (!currentRunId) return;
+    async function finalizeRun(runId) {
+      if (!runId) return;
       try {
-        const res = await fetch(`/runs/${currentRunId}`);
+        const res = await fetch(`/runs/${encodeURIComponent(runId)}`);
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
 
-        if (data.status === 'running' || data.status === 'pending') {
-          return; // Still running, wait for next tick
-        }
-
-        // Completed or Failed: stop polling
-        clearInterval(pollInterval);
         document.getElementById('runBtn').disabled = false;
         document.getElementById('targetSelect').disabled = false;
 
@@ -642,19 +860,21 @@
           setStatus('Completed', 'status-completed');
           renderResults(data.report);
           try {
-            history.replaceState(null, '', `?run_id=${currentRunId}`);
+            history.replaceState(null, '', `?run_id=${runId}`);
           } catch (e) {}
         } else if (data.status === 'failed') {
           setStatus('Failed', 'status-failed');
           showAlert(`Run failed: ${data.error || 'Unknown error occurred'}`, 'error');
           document.getElementById('resultsTitle').textContent = 'Run Execution Failed';
+        } else {
+          setStatus('Stream Interrupted', 'status-failed');
+          showAlert('Live stream disconnected before the run completed.', 'error');
         }
       } catch (err) {
-        clearInterval(pollInterval);
         document.getElementById('runBtn').disabled = false;
         document.getElementById('targetSelect').disabled = false;
         setStatus('Error', 'status-failed');
-        showAlert(`Polling error: ${err.message}`, 'error');
+        showAlert(`Failed to fetch final report: ${err.message}`, 'error');
       }
     }
 
@@ -687,12 +907,31 @@
       };
     }
 
+    function setSeverityFilter(sev) {
+      activeSeverityFilter = sev;
+      if (currentReport) {
+        renderResults(currentReport);
+      }
+    }
+
     function renderResults(report) {
+      currentReport = report;
       document.getElementById('resultsTitle').textContent = `Fuzzing Report: ${report.target_name}`;
+      applyProvenanceBadge(document.getElementById('resultsProvenanceBadge'), report.target_name);
       
       // Observability stats
       const obs = report.observer_report || {};
+      const allVerdicts = report.verdicts || [];
+      const counts = { info: 0, warning: 0, critical: 0, passed: 0, failed: 0 };
+      allVerdicts.forEach(v => {
+        const sev = (v.severity || 'info').toLowerCase();
+        if (sev in counts) counts[sev] += 1;
+        if (v.passed) counts.passed += 1;
+        else counts.failed += 1;
+      });
+
       document.getElementById('statTarget').textContent = report.target_name;
+      document.getElementById('statTotalCases').textContent = `${allVerdicts.length}`;
       
       let containerText = 'Clean Exit';
       if (obs.crashed) {
@@ -705,12 +944,37 @@
       document.getElementById('statCpu').textContent = obs.peak_cpu_percent ? `${obs.peak_cpu_percent.toFixed(1)}%` : 'N/A';
       document.getElementById('statsSection').style.display = 'grid';
 
+      // Severity Summary & Filter Bar
+      const summaryBar = document.getElementById('severitySummaryBar');
+      const headline = document.getElementById('summaryHeadline');
+      const pills = document.getElementById('severityFilterPills');
+      headline.textContent = `${allVerdicts.length} total cases (${counts.passed} passed, ${counts.failed} failed)`;
+      pills.innerHTML = '';
+      const filterDefs = [
+        { key: 'all', label: `All (${allVerdicts.length})`, cls: 'filter-pill' },
+        { key: 'critical', label: `Critical (${counts.critical})`, cls: 'filter-pill filter-pill-crit' },
+        { key: 'warning', label: `Warning (${counts.warning})`, cls: 'filter-pill filter-pill-warn' },
+        { key: 'info', label: `Info (${counts.info})`, cls: 'filter-pill filter-pill-info' }
+      ];
+      filterDefs.forEach(fd => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = fd.cls + (activeSeverityFilter === fd.key ? ' active' : '');
+        btn.textContent = fd.label;
+        btn.onclick = () => setSeverityFilter(fd.key);
+        pills.appendChild(btn);
+      });
+      summaryBar.style.display = 'flex';
+
       // Verdicts
       const tbody = document.getElementById('verdictsBody');
       tbody.innerHTML = '';
+      const filteredVerdicts = activeSeverityFilter === 'all'
+        ? allVerdicts
+        : allVerdicts.filter(v => (v.severity || 'info').toLowerCase() === activeSeverityFilter);
 
-      if (report.verdicts && report.verdicts.length > 0) {
-        report.verdicts.forEach(v => {
+      if (filteredVerdicts.length > 0) {
+        filteredVerdicts.forEach(v => {
           const row = document.createElement('tr');
           const fc = v.fuzz_case || {};
           
@@ -791,7 +1055,10 @@
         document.getElementById('verdictsSection').style.display = 'block';
       } else {
         document.getElementById('verdictsSection').style.display = 'block';
-        tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; color:#64748b;">No verdicts recorded for this run.</td></tr>';
+        const emptyMsg = allVerdicts.length > 0
+          ? 'No verdicts match this severity filter.'
+          : 'No verdicts recorded for this run.';
+        tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; color:#64748b;">${emptyMsg}</td></tr>`;
       }
 
       // Stderr log
@@ -878,8 +1145,21 @@
       if (runId) {
         currentRunId = runId;
         document.getElementById('resultsCard').style.display = 'block';
-        setStatus('Loading run report...', 'status-running', true);
-        pollRunStatus();
+        try {
+          const res = await fetch(`/runs/${encodeURIComponent(runId)}`);
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const data = await res.json();
+          if (data.status === 'completed' || data.status === 'failed') {
+            await finalizeRun(runId);
+          } else {
+            document.getElementById('liveStreamSection').style.display = 'block';
+            setStatus('Attaching to live stream...', 'status-running', true);
+            connectEventStream(runId, 'active run');
+          }
+        } catch (err) {
+          setStatus('Error', 'status-failed');
+          showAlert(`Could not load run ${runId}: ${err.message}`, 'error');
+        }
       }
     });
   </script>

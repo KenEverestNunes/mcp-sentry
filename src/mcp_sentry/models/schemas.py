@@ -53,3 +53,9 @@ class RunRecord(BaseModel):
 
 class RunRequest(BaseModel):
     target: str
+
+
+class TargetInfo(BaseModel):
+    name: str
+    provenance: Literal["fixture", "reference"]
+    description: str

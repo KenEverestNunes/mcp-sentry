@@ -1,3 +1,5 @@
+from collections.abc import Awaitable, Callable
+
 from mcp_sentry.fuzzing.generators import DEFAULT_VALUES, resolve_schema_type
 from mcp_sentry.fuzzing.payloads import MALICIOUS_PAYLOADS
 
@@ -8,8 +10,13 @@ from .generators import generate_edge_cases
 
 
 class FuzzEngine:
-    async def run(self, client: MCPClient, config: TargetConfig) -> list[FuzzCase]:
-        fuzz_cases = []
+    async def run(
+        self,
+        client: MCPClient,
+        config: TargetConfig,
+        on_case: Callable[[FuzzCase], Awaitable[None]] | None = None,
+    ) -> list[FuzzCase]:
+        fuzz_cases: list[FuzzCase] = []
         tools = await client.discover_tools()
 
         for tool in tools:
@@ -48,6 +55,9 @@ class FuzzEngine:
                         error=f"Target connection closed during call_tool: {exc}",
                         raw_exception_text=str(exc),
                     )
-                fuzz_cases.append(FuzzCase(tool_name=tool.name, arguments=case_args, result=result))
+                fuzz_case = FuzzCase(tool_name=tool.name, arguments=case_args, result=result)
+                fuzz_cases.append(fuzz_case)
+                if on_case is not None:
+                    await on_case(fuzz_case)
 
         return fuzz_cases

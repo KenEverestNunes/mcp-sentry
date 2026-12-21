@@ -9,6 +9,7 @@ from pydantic import BaseModel
 
 from mcp_sentry.api.runs import router as runs_router
 from mcp_sentry.config.target_configs import TARGET_CONFIGS
+from mcp_sentry.models.schemas import TargetInfo
 
 app = FastAPI(
     title="MCP-Sentry",
@@ -42,6 +43,19 @@ async def health_check() -> HealthResponse:
 async def get_targets() -> list[str]:
     """Return list of supported target names from TARGET_CONFIGS."""
     return list(TARGET_CONFIGS.keys())
+
+
+@app.get("/targets/details", response_model=list[TargetInfo], tags=["targets"])
+async def get_target_details() -> list[TargetInfo]:
+    """Return configured targets with provenance metadata."""
+    return [
+        TargetInfo(
+            name=cfg.name,
+            provenance=cfg.provenance,
+            description=cfg.description,
+        )
+        for cfg in TARGET_CONFIGS.values()
+    ]
 
 
 app.include_router(runs_router)

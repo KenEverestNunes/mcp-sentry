@@ -4,6 +4,7 @@ from mcp_sentry.models.schemas import (
     RunRecord,
     RunRequest,
     SessionReport,
+    TargetInfo,
     ToolCallResult,
     ToolSchema,
     Verdict,
@@ -17,5 +18,6 @@ __all__ = [
     "SessionReport",
     "RunRecord",
     "RunRequest",
+    "TargetInfo",
     "Verdict",
 ]
